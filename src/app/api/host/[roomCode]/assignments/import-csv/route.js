@@ -46,6 +46,7 @@ export async function POST(request, context) {
     const pairs = [];
     const errors = [];
     const recipientsSeen = new Set();
+    const santasSeen = new Set();
 
     for (let i = startIdx; i < records.length; i++) {
       const row = records[i];
@@ -65,8 +66,11 @@ export async function POST(request, context) {
           errors.push(`Row ${i + 1}: "${santaName}" cannot be assigned to themselves.`);
         } else if (recipientsSeen.has(String(recipient._id))) {
           errors.push(`Row ${i + 1}: Recipient "${recipientName}" appears more than once.`);
+        } else if (santasSeen.has(String(santa._id))) {
+          errors.push(`Row ${i + 1}: Santa "${santaName}" is assigned to more than one recipient.`);
         } else {
           recipientsSeen.add(String(recipient._id));
+          santasSeen.add(String(santa._id));
           pairs.push({
             santaParticipantId: santa._id,
             recipientParticipantId: recipient._id,

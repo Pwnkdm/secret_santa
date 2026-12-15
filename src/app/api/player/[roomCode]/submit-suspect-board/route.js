@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { verifyPlayerRequest } from '@/lib/auth';
 import { Room } from '@/lib/models/Room';
+import { Participant } from '@/lib/models/Participant';
 import { Submission } from '@/lib/models/Submission';
 import { buildRoomState } from '@/lib/stateSerializer';
 import { broadcastRoomState } from '@/lib/timerManager';
@@ -32,12 +33,48 @@ export async function POST(request, context) {
       return NextResponse.json({ error: 'Please select at least one prediction.' }, { status: 400 });
     }
 
-    const cleanPredictions = predictions
-      .filter((p) => p.recipientId && p.predictedSantaId)
-      .map((p) => ({
-        recipientId: p.recipientId,
-        predictedSantaId: p.predictedSantaId,
-      }));
+    const validParticipantIds = new Set(
+      (await Participant.find({ roomId: room._id }).select('_id').lean()).map((p) => String(p._id))
+    );
+
+    const cleanPredictions = [];
+    const seenRecipients = new Set();
+    const seenSantas = new Set();
+
+    for (const p of predictions) {
+      const recipientId = String(p?.recipientId || '');
+      const predictedSantaId = String(p?.predictedSantaId || '');
+      if (!recipientId || !predictedSantaId) continue;
+
+      if (!validParticipantIds.has(recipientId) || !validParticipantIds.has(predictedSantaId)) {
+        return NextResponse.json({ error: 'Invalid participant in prediction.' }, { status: 400 });
+      }
+      if (recipientId === predictedSantaId) {
+        return NextResponse.json(
+          { error: 'A participant cannot be predicted as their own Secret Santa.' },
+          { status: 400 }
+        );
+      }
+      if (seenRecipients.has(recipientId)) {
+        return NextResponse.json(
+          { error: 'Duplicate recipient in predictions.' },
+          { status: 400 }
+        );
+      }
+      if (seenSantas.has(predictedSantaId)) {
+        return NextResponse.json(
+          { error: 'Each suspect can only be selected once across your predictions.' },
+          { status: 400 }
+        );
+      }
+      seenRecipients.add(recipientId);
+      seenSantas.add(predictedSantaId);
+      cleanPredictions.push({ recipientId, predictedSantaId });
+    }
+
+    if (cleanPredictions.length === 0) {
+      return NextResponse.json({ error: 'Please select at least one valid prediction.' }, { status: 400 });
+    }
 
     await Submission.findOneAndUpdate(
       {

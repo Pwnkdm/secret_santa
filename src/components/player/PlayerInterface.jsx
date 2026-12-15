@@ -16,6 +16,7 @@ import {
   Home,
   LogOut,
   X,
+  BookOpen,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { createRoomSocket } from '../../utils/socket';
@@ -117,7 +118,27 @@ export function PlayerInterface() {
     };
   }, [session?.roomCode, session?.playerToken]);
 
-  // Pre-fill player's saved Suspect Board predictions if reconnecting
+  // Sync saved predictions from server & local draft per room/player (refresh-safe)
+  const draftStorageKey =
+    session?.roomCode && session?.participantId
+      ? `sf26_suspect_draft_${session.roomCode}_${session.participantId}`
+      : null;
+
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    try {
+      const savedDraft = localStorage.getItem(draftStorageKey);
+      if (savedDraft) {
+        const parsed = JSON.parse(savedDraft);
+        if (parsed && typeof parsed === 'object') {
+          setPredictionsMap((prev) => (Object.keys(prev).length ? prev : parsed));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [draftStorageKey]);
+
   useEffect(() => {
     const sub = state?.mySubmissions?.find((s) => s.roundKey === 'suspect-board');
     if (sub?.predictions?.length) {
@@ -128,6 +149,20 @@ export function PlayerInterface() {
       setPredictionsMap((prev) => (Object.keys(prev).length ? prev : next));
     }
   }, [state?.mySubmissions]);
+
+  const updatePredictionsMap = (updater) => {
+    setPredictionsMap((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (draftStorageKey) {
+        try {
+          localStorage.setItem(draftStorageKey, JSON.stringify(next));
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return next;
+    });
+  };
 
   // Clear per-round feedback when active item changes
   useEffect(() => {
@@ -199,7 +234,16 @@ export function PlayerInterface() {
             <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#B8B0A2] hover:text-[#F3E5AB]">
               <Home className="h-3.5 w-3.5" /> Home
             </Link>
-            <SoundToggle />
+            <div className="flex items-center gap-2">
+              <Link
+                href="/how-to-play"
+                className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-[#0A2018] px-2.5 py-1 text-[11px] font-medium text-[#F3E5AB] hover:border-[#D4AF37] transition"
+              >
+                <BookOpen className="h-3 w-3 text-[#D4AF37]" />
+                <span>Player Guide</span>
+              </Link>
+              <SoundToggle />
+            </div>
           </div>
 
           <div className="text-center">
@@ -933,45 +977,87 @@ export function PlayerInterface() {
                     {participantMap.get(pickerRecipientId)?.realName}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPickerRecipientId(null)}
-                  className="rounded-full bg-white/10 p-1.5 text-[#B8B0A2] cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {predictionsMap[pickerRecipientId] && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePredictionsMap((prev) => {
+                          const next = { ...prev };
+                          delete next[pickerRecipientId];
+                          return next;
+                        });
+                        setPickerRecipientId(null);
+                      }}
+                      className="rounded-lg border border-red-500/40 bg-red-950/50 px-2.5 py-1 text-[11px] font-semibold text-red-200 hover:bg-red-900/60 cursor-pointer"
+                    >
+                      Clear Pick
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPickerRecipientId(null)}
+                    className="rounded-full bg-white/10 p-1.5 text-[#B8B0A2] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 overflow-y-auto pr-1">
-                {participants
-                  .filter((p) => p._id !== pickerRecipientId)
-                  .map((suspect) => {
-                    const isPicked = predictionsMap[pickerRecipientId] === suspect._id;
-                    return (
-                      <button
-                        key={suspect._id}
-                        type="button"
-                        onClick={() => {
-                          setPredictionsMap({
-                            ...predictionsMap,
-                            [pickerRecipientId]: suspect._id,
-                          });
-                          setPickerRecipientId(null);
-                        }}
-                        className={`rounded-xl border p-2.5 flex flex-col items-center text-center cursor-pointer ${
-                          isPicked
-                            ? 'border-[#D4AF37] bg-[#0F2C21] ring-2 ring-[#D4AF37]'
-                            : 'border-white/10 bg-black/40 hover:border-[#D4AF37]/50'
-                        }`}
-                      >
-                        <ParticipantAvatar participant={suspect} size="md" />
-                        <p className="mt-1.5 truncate w-full text-xs font-semibold text-[#F4EFE6]">
-                          {suspect.realName}
-                        </p>
-                      </button>
-                    );
-                  })}
-              </div>
+              {(() => {
+                const usedByOtherPairs = new Set(
+                  Object.entries(predictionsMap)
+                    .filter(([recId, santaId]) => recId !== pickerRecipientId && Boolean(santaId))
+                    .map(([, santaId]) => santaId)
+                );
+                const availableSuspects = participants.filter(
+                  (p) => p._id !== pickerRecipientId && !usedByOtherPairs.has(p._id)
+                );
+
+                return availableSuspects.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[#B8B0A2]">
+                    All available suspects have already been assigned to other pairs. Clear or
+                    change another prediction to free up a suspect.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 overflow-y-auto pr-1">
+                    {availableSuspects.map((suspect) => {
+                      const isPicked = predictionsMap[pickerRecipientId] === suspect._id;
+                      return (
+                        <button
+                          key={suspect._id}
+                          type="button"
+                          onClick={() => {
+                            updatePredictionsMap((prev) => {
+                              // Guard against rapid clicks creating duplicate suspect selections
+                              const takenElsewhere = Object.entries(prev).some(
+                                ([recId, santaId]) =>
+                                  recId !== pickerRecipientId && santaId === suspect._id
+                              );
+                              if (takenElsewhere) return prev;
+                              return {
+                                ...prev,
+                                [pickerRecipientId]: suspect._id,
+                              };
+                            });
+                            setPickerRecipientId(null);
+                          }}
+                          className={`rounded-xl border p-2.5 flex flex-col items-center text-center cursor-pointer ${
+                            isPicked
+                              ? 'border-[#D4AF37] bg-[#0F2C21] ring-2 ring-[#D4AF37]'
+                              : 'border-white/10 bg-black/40 hover:border-[#D4AF37]/50'
+                          }`}
+                        >
+                          <ParticipantAvatar participant={suspect} size="md" />
+                          <p className="mt-1.5 truncate w-full text-xs font-semibold text-[#F4EFE6]">
+                            {suspect.realName}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </motion.div>
           </motion.div>
         )}

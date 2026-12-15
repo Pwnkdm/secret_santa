@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
@@ -12,6 +13,7 @@ import {
   Lock,
   Search,
   Gift,
+  BookOpen,
 } from 'lucide-react';
 import { SnowfallOverlay } from './common/SnowfallOverlay';
 import { SoundToggle } from './common/SoundToggle';
@@ -54,7 +56,16 @@ export function LandingPage() {
             </p>
           </div>
         </div>
-        <SoundToggle />
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/how-to-play"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#0C241B]/90 px-3.5 py-1.5 text-xs font-semibold text-[#F3E5AB] hover:border-[#D4AF37] hover:bg-[#13382A] transition"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#D4AF37]" />
+            <span>How to Play</span>
+          </Link>
+          <SoundToggle />
+        </div>
       </header>
 
       {/* Hero Section */}
@@ -101,6 +112,25 @@ export function LandingPage() {
                 <span className="text-[10px] font-mono text-[#B8B0A2]">{p.name}</span>
               </div>
             ))}
+          </div>
+
+          {/* Primary Player Guide Entry Point */}
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/how-to-play"
+              className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/60 bg-gradient-to-r from-[#0F2C21] via-[#13382A] to-[#0F2C21] px-6 py-3 text-sm font-bold text-[#F3E5AB] shadow-[0_0_25px_rgba(212,175,55,0.18)] hover:border-[#D4AF37] hover:brightness-110 transition"
+            >
+              <BookOpen className="h-4 w-4 text-[#D4AF37]" />
+              <span>HOW TO PLAY • PLAYER GUIDE</span>
+              <ArrowRight className="h-4 w-4 text-[#D4AF37]" />
+            </Link>
+            <Link
+              href="/play"
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#B88F24] to-[#D4AF37] px-6 py-3 text-sm font-bold text-[#071510] shadow-lg hover:brightness-110 transition"
+            >
+              <Smartphone className="h-4 w-4" />
+              <span>Join Investigation</span>
+            </Link>
           </div>
         </motion.div>
 
