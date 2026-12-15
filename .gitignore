@@ -1,0 +1,13 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+node_modules
+.next
+dist
+*.local
+
+.env
+uploads/
+.mongodb-data/
